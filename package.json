@@ -1,0 +1,18 @@
+{
+  "name": "claude-switch",
+  "version": "1.0.0",
+  "description": "快速切换 Claude Code 的模型厂商配置",
+  "main": "bin/claude-switch.js",
+  "bin": {
+    "claude-switch": "./bin/claude-switch.js"
+  },
+  "files": [
+    "bin/"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JessonL/claude-switch-env.git"
+  },
+  "homepage": "https://github.com/JessonL/claude-switch-env#readme",
+  "license": "MIT"
+}
