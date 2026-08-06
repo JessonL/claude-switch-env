@@ -14,9 +14,7 @@ Claude Code 的模型厂商配置（API Key、Base URL、模型映射）写在 `
 ## 安装
 
 ```bash
-git clone https://github.com/JessonL/claude-switch-env.git
-cd claude-switch-env
-npm link
+npm install -g https://github.com/JessonL/claude-switch-env.git
 ```
 
 安装后 `claude-switch` 命令全局可用。
