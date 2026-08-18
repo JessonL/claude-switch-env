@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 
 /**
- * claude-switch — Claude Code 模型厂商快速切换工具
+ * lcs — Claude Code 模型厂商快速切换工具
  *
  * 用法:
- *   claude-switch              交互式选择厂商
- *   claude-switch <name>       直接切换到指定厂商
- *   claude-switch list         列出所有厂商
- *   claude-switch current      显示当前使用的厂商
- *   claude-switch add          添加新厂商
- *   claude-switch edit <name>  编辑厂商配置
- *   claude-switch remove <name> 删除厂商
- *   claude-switch backup       手动备份当前配置
- *   claude-switch setup        重新初始化配置
+ *   lcs              交互式选择厂商（↑/↓ 方向键选择，Enter 确认）
+ *   lcs <name>       直接切换到指定厂商
+ *   lcs list         列出所有厂商
+ *   lcs current      显示当前使用的厂商
+ *   lcs add          添加新厂商
+ *   lcs edit <name>  编辑厂商配置
+ *   lcs remove <name> 删除厂商
+ *   lcs backup       手动备份当前配置
+ *   lcs setup        重新初始化配置
  */
 
 'use strict';
@@ -157,6 +157,11 @@ function prompt(question) {
   });
 }
 
+function hasRealKey(provider) {
+  const token = provider.env?.ANTHROPIC_AUTH_TOKEN || '';
+  return token !== '' && !token.includes('YOUR_') && !token.includes('PLACEHOLDER');
+}
+
 // ================================================================
 // Provider template definitions
 // ================================================================
@@ -279,7 +284,7 @@ function cmdList() {
   const currentId = getCurrentProviderId();
 
   if (providers.length === 0) {
-    console.log(`${C.yellow}暂无配置的厂商，请先运行 ${C.bold}claude-switch setup${C.reset}`);
+    console.log(`${C.yellow}暂无配置的厂商，请先运行 ${C.bold}lcs setup${C.reset}`);
     return;
   }
 
@@ -333,15 +338,14 @@ function cmdSwitch(targetId) {
   const provider = loadProvider(targetId);
   if (!provider) {
     console.error(`\n${ICON.err} 厂商 "${targetId}" 不存在。`);
-    console.error(`   运行 ${C.bold}claude-switch list${C.reset} 查看可用厂商。\n`);
+    console.error(`   运行 ${C.bold}lcs list${C.reset} 查看可用厂商。\n`);
     process.exit(1);
   }
 
   // Check for placeholder tokens
-  const token = provider.env?.ANTHROPIC_AUTH_TOKEN || '';
-  if (token.includes('YOUR_') || token.includes('PLACEHOLDER') || token === '') {
+  if (!hasRealKey(provider)) {
     console.error(`\n${ICON.err} "${provider.name}" 的 API Key 尚未配置。`);
-    console.error(`   请运行 ${C.bold}claude-switch edit ${targetId}${C.reset} 填入真实的 API Key。\n`);
+    console.error(`   请运行 ${C.bold}lcs edit ${targetId}${C.reset} 填入真实的 API Key。\n`);
     process.exit(1);
   }
 
@@ -366,6 +370,118 @@ function cmdSwitch(targetId) {
 }
 
 // ================================================================
+// Interactive selector (arrow-key navigation)
+// ================================================================
+
+function selectProviderInteractive(providers, currentId) {
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    const stdout = process.stdout;
+    const n = providers.length;
+
+    let selected = providers.findIndex(p => p.id === currentId);
+    if (selected < 0) selected = 0;
+    let renderedLines = 0;
+
+    const rl = readline.createInterface({ input: stdin, escapeCodeTimeout: 50 });
+    readline.emitKeypressEvents(stdin, rl);
+
+    const hideCursor = () => stdout.write('\x1b[?25l');
+    const showCursor = () => stdout.write('\x1b[?25h');
+
+    function line(p, i) {
+      const isSelected = i === selected;
+      const isCurrent = p.id === currentId;
+      const model = p.env?.ANTHROPIC_MODEL || 'N/A';
+      const keyStatus = hasRealKey(p) ? `${C.green}●${C.reset}` : `${C.red}○ (未配置Key)${C.reset}`;
+
+      const name = isSelected
+        ? `${C.bold}${C.cyan}${p.name}${C.reset}`
+        : `${C.bold}${p.name}${C.reset}`;
+      const cursor = isSelected ? `${C.cyan}❯${C.reset}` : ' ';
+      const star = isCurrent ? ` ${ICON.star}` : '';
+
+      return `  ${cursor} ${name} ${C.dim}→ ${model}${C.reset}  ${keyStatus}${star}`;
+    }
+
+    function render() {
+      const lines = [];
+      lines.push(`${C.bold}选择模型厂商${C.reset}  ${C.dim}↑/↓ 移动 · Enter 确认 · q 退出${C.reset}`);
+      for (let i = 0; i < n; i++) lines.push(line(providers[i], i));
+      lines.push(`${C.dim}也可直接按数字 1-${n} 快速切换${C.reset}`);
+
+      if (renderedLines > 0) {
+        stdout.write(`\x1b[${renderedLines}A`);
+        stdout.write('\x1b[0J');
+      }
+      stdout.write(lines.join('\n') + '\n');
+      renderedLines = lines.length;
+    }
+
+    function cleanup() {
+      stdin.removeListener('keypress', onKey);
+      if (stdin.isTTY) stdin.setRawMode(false);
+      rl.close();
+      showCursor();
+    }
+
+    function onKey(str, key) {
+      if (key.ctrl && key.name === 'c') {
+        cleanup();
+        stdout.write('\n');
+        process.exit(0);
+      }
+      if (key.name === 'up' || str === 'k') {
+        selected = (selected - 1 + n) % n;
+        render();
+      } else if (key.name === 'down' || str === 'j') {
+        selected = (selected + 1) % n;
+        render();
+      } else if (key.name === 'return') {
+        cleanup();
+        resolve(providers[selected].id);
+      } else if (key.name === 'escape' || str === 'q') {
+        cleanup();
+        resolve(null);
+      } else if (/^[1-9]\d*$/.test(str)) {
+        const idx = parseInt(str, 10) - 1;
+        if (idx >= 0 && idx < n) {
+          cleanup();
+          resolve(providers[idx].id);
+        }
+      }
+    }
+
+    hideCursor();
+    if (stdin.isTTY) stdin.setRawMode(true);
+    stdin.on('keypress', onKey);
+    render();
+  });
+}
+
+// Fallback for non-TTY stdin (e.g. piped input)
+async function selectProviderByNumber(providers, currentId) {
+  console.log(`\n${C.bold}选择模型厂商:${C.reset}\n`);
+  providers.forEach((p, i) => {
+    const isCurrent = p.id === currentId;
+    const marker = isCurrent ? `${ICON.star}` : ' ';
+    const num = `${C.cyan}[${i + 1}]${C.reset}`;
+    const name = isCurrent ? `${C.bold}${C.green}${p.name}${C.reset}` : p.name;
+    const model = p.env?.ANTHROPIC_MODEL || 'N/A';
+    const keyStatus = hasRealKey(p) ? `${C.green}●${C.reset}` : `${C.red}○ (未配置Key)${C.reset}`;
+    console.log(`  ${marker} ${num} ${name} ${C.dim}→ ${model}${C.reset}  ${keyStatus}`);
+  });
+  console.log(`\n  ${C.dim}[q] 退出${C.reset}\n`);
+
+  const answer = await prompt(`输入编号 (1-${providers.length}): `);
+  if (!answer || answer.toLowerCase() === 'q') return null;
+
+  const idx = parseInt(answer, 10);
+  if (isNaN(idx) || idx < 1 || idx > providers.length) return null;
+  return providers[idx - 1].id;
+}
+
+// ================================================================
 // Command: interactive selection
 // ================================================================
 
@@ -378,36 +494,16 @@ async function cmdInteractive() {
   }
 
   const currentId = getCurrentProviderId();
+  const targetId = process.stdin.isTTY
+    ? await selectProviderInteractive(providers, currentId)
+    : await selectProviderByNumber(providers, currentId);
 
-  console.log(`\n${C.bold}选择模型厂商:${C.reset}\n`);
-  providers.forEach((p, i) => {
-    const isCurrent = p.id === currentId;
-    const marker = isCurrent ? `${ICON.star}` : ' ';
-    const num = `${C.cyan}[${i + 1}]${C.reset}`;
-    const name = isCurrent ? `${C.bold}${C.green}${p.name}${C.reset}` : p.name;
-    const model = p.env?.ANTHROPIC_MODEL || 'N/A';
-    const hasKey = p.env?.ANTHROPIC_AUTH_TOKEN &&
-      !p.env.ANTHROPIC_AUTH_TOKEN.includes('YOUR_') &&
-      !p.env.ANTHROPIC_AUTH_TOKEN.includes('PLACEHOLDER');
-    const keyStatus = hasKey ? `${C.green}●${C.reset}` : `${C.red}○ (未配置Key)${C.reset}`;
-    console.log(`  ${marker} ${num} ${name} ${C.dim}→ ${model}${C.reset}  ${keyStatus}`);
-  });
-  console.log(`\n  ${C.dim}[q] 退出${C.reset}\n`);
-
-  const answer = await prompt(`输入编号 (1-${providers.length}): `);
-
-  if (answer.toLowerCase() === 'q' || answer === '') {
+  if (!targetId) {
     console.log('已取消。');
     return;
   }
 
-  const idx = parseInt(answer, 10);
-  if (isNaN(idx) || idx < 1 || idx > providers.length) {
-    console.log(`${ICON.err} 无效选择。`);
-    return;
-  }
-
-  cmdSwitch(providers[idx - 1].id);
+  cmdSwitch(targetId);
 }
 
 // ================================================================
@@ -424,7 +520,7 @@ async function cmdAdd() {
   }
 
   if (fs.existsSync(path.join(PROVIDERS_DIR, `${id}.json`))) {
-    console.log(`${ICON.err} 厂商 "${id}" 已存在。使用 ${C.bold}claude-switch edit ${id}${C.reset} 编辑。`);
+    console.log(`${ICON.err} 厂商 "${id}" 已存在。使用 ${C.bold}lcs edit ${id}${C.reset} 编辑。`);
     return;
   }
 
@@ -472,7 +568,7 @@ async function cmdAdd() {
 
   writeJSON(path.join(PROVIDERS_DIR, `${id}.json`), profile);
   console.log(`\n${ICON.ok} 已添加 "${name}" (${C.cyan}${id}${C.reset})`);
-  console.log(`   如需调整模型映射，运行 ${C.bold}claude-switch edit ${id}${C.reset}\n`);
+  console.log(`   如需调整模型映射，运行 ${C.bold}lcs edit ${id}${C.reset}\n`);
 }
 
 // ================================================================
@@ -547,24 +643,24 @@ function cmdBackup() {
 
 function printHelp() {
   console.log(`
-${C.bold}claude-switch${C.reset} — Claude Code 模型厂商快速切换工具
+${C.bold}lcs${C.reset} — Claude Code 模型厂商快速切换工具
 
 ${C.bold}用法:${C.reset}
-  claude-switch                 交互式选择厂商
-  claude-switch <id>            直接切换到指定厂商
-  claude-switch list            列出所有厂商
-  claude-switch current         显示当前使用的厂商
-  claude-switch add             添加新厂商
-  claude-switch edit <id>       编辑厂商配置
-  claude-switch remove <id>     删除厂商
-  claude-switch backup          手动备份当前配置
-  claude-switch setup           重新扫描/初始化配置
-  claude-switch help            显示此帮助
+  lcs                 交互式选择厂商（↑/↓ 方向键，Enter 确认）
+  lcs <id>            直接切换到指定厂商
+  lcs list            列出所有厂商
+  lcs current         显示当前使用的厂商
+  lcs add             添加新厂商
+  lcs edit <id>       编辑厂商配置
+  lcs remove <id>     删除厂商
+  lcs backup          手动备份当前配置
+  lcs setup           重新扫描/初始化配置
+  lcs help            显示此帮助
 
 ${C.bold}示例:${C.reset}
-  claude-switch ark             切换到方舟
-  claude-switch ds              切换到 DeepSeek
-  claude-switch list            查看所有厂商
+  lcs ark             切换到方舟
+  lcs ds              切换到 DeepSeek
+  lcs list            查看所有厂商
 `);
 }
 
@@ -578,7 +674,7 @@ function main() {
     console.log(`${C.dim}首次运行，正在初始化...${C.reset}\n`);
     setupProviders();
     console.log(`\n${C.yellow}提示: 模板中的 API Key 为占位符，请先编辑再使用。${C.reset}`);
-    console.log(`  运行 ${C.bold}claude-switch edit <id>${C.reset} 填入真实 Key。\n`);
+    console.log(`  运行 ${C.bold}lcs edit <id>${C.reset} 填入真实 Key。\n`);
   }
 
   switch (cmd) {
@@ -606,7 +702,7 @@ function main() {
       break;
     case 'edit':
       if (!arg) {
-        console.error(`${ICON.err} 请指定厂商 ID: claude-switch edit <id>`);
+        console.error(`${ICON.err} 请指定厂商 ID: lcs edit <id>`);
         process.exit(1);
       }
       cmdEdit(arg);
@@ -615,7 +711,7 @@ function main() {
     case 'rm':
     case 'delete':
       if (!arg) {
-        console.error(`${ICON.err} 请指定厂商 ID: claude-switch remove <id>`);
+        console.error(`${ICON.err} 请指定厂商 ID: lcs remove <id>`);
         process.exit(1);
       }
       cmdRemove(arg);
@@ -627,7 +723,7 @@ function main() {
     case 'init':
       console.log(`${C.bold}初始化厂商配置...${C.reset}\n`);
       setupProviders();
-      console.log(`\n${ICON.ok} 初始化完成。运行 ${C.bold}claude-switch list${C.reset} 查看。`);
+      console.log(`\n${ICON.ok} 初始化完成。运行 ${C.bold}lcs list${C.reset} 查看。`);
       break;
     case 'help':
     case '--help':

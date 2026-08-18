@@ -1,4 +1,4 @@
-# claude-switch
+# lcs
 
 Claude Code 模型厂商快速切换工具。在多个模型厂商之间一键切换 `settings.json` 的 `env` 配置，让日常 vibe coding 不再被单一厂商限制。
 
@@ -9,7 +9,7 @@ Claude Code 模型厂商快速切换工具。在多个模型厂商之间一键�
 
 Claude Code 的模型厂商配置（API Key、Base URL、模型映射）写在 `~/.claude/settings.json` 的 `env` 字段中。当你订阅了多个厂商（方舟、DeepSeek、GLM、Kimi、阿里百炼…），每次切换都要手动改 JSON，容易出错，也容易忘记备份。
 
-`claude-switch` 把每个厂商的配置抽成独立的 profile 文件，一条命令切换，自动备份，安全省心。
+`lcs` 把每个厂商的配置抽成独立的 profile 文件，一条命令切换，自动备份，安全省心。
 
 ## 安装
 
@@ -17,7 +17,7 @@ Claude Code 的模型厂商配置（API Key、Base URL、模型映射）写在 `
 npm install -g https://github.com/JessonL/claude-switch-env.git
 ```
 
-安装后 `claude-switch` 命令全局可用。
+安装后 `lcs` 命令全局可用。
 
 > **依赖**：Node.js ≥ 16。零外部依赖，仅使用 Node.js 内置模块。
 
@@ -27,32 +27,32 @@ npm install -g https://github.com/JessonL/claude-switch-env.git
 # 首次运行自动初始化：
 #   - 从当前 settings.json 创建方舟配置
 #   - 生成 DeepSeek / GLM / Kimi / 阿里百炼 模板
-claude-switch
+lcs
 
 # 编辑模板，填入真实 API Key
-claude-switch edit ds
-claude-switch edit glm
-claude-switch edit kimi
-claude-switch edit bailian
+lcs edit ds
+lcs edit glm
+lcs edit kimi
+lcs edit bailian
 
 # 完工！现在可以一键切换
-claude-switch ds
+lcs ds
 ```
 
 ## 命令参考
 
 | 命令 | 说明 |
 |------|------|
-| `claude-switch` | 交互式选择厂商 |
-| `claude-switch <id>` | 直接切换到指定厂商 |
-| `claude-switch list` | 列出所有厂商，高亮当前使用的 |
-| `claude-switch current` | 显示当前厂商详情（API Key 自动脱敏） |
-| `claude-switch add` | 交互式添加新厂商 |
-| `claude-switch edit <id>` | 用 `$EDITOR` 打开厂商配置文件 |
-| `claude-switch remove <id>` | 删除厂商（自动备份，可恢复） |
-| `claude-switch backup` | 手动备份当前 `settings.json` |
-| `claude-switch setup` | 重新扫描/初始化配置 |
-| `claude-switch help` | 显示帮助 |
+| `lcs` | 交互式选择厂商（↑/↓ 方向键，Enter 确认） |
+| `lcs <id>` | 直接切换到指定厂商 |
+| `lcs list` | 列出所有厂商，高亮当前使用的 |
+| `lcs current` | 显示当前厂商详情（API Key 自动脱敏） |
+| `lcs add` | 交互式添加新厂商 |
+| `lcs edit <id>` | 用 `$EDITOR` 打开厂商配置文件 |
+| `lcs remove <id>` | 删除厂商（自动备份，可恢复） |
+| `lcs backup` | 手动备份当前 `settings.json` |
+| `lcs setup` | 重新扫描/初始化配置 |
+| `lcs help` | 显示帮助 |
 
 ## 内置厂商模板
 
@@ -64,7 +64,7 @@ claude-switch ds
 | `kimi` | Kimi (Moonshot) | `https://api.moonshot.cn/anthropic` |
 | `bailian` | 阿里百炼 | `https://dashscope.aliyuncs.com/compatible-mode/anthropic` |
 
-> 端点 URL 和模型名均为常见值，首次使用前请通过 `claude-switch edit <id>` 确认是否正确。
+> 端点 URL 和模型名均为常见值，首次使用前请通过 `lcs edit <id>` 确认是否正确。
 
 ## 目录结构
 
@@ -133,20 +133,19 @@ claude-switch ds
 
 ### 交互式切换
 
+运行 `lcs` 后，用 ↑/↓ 方向键（或 `k`/`j`）移动高亮，按 Enter 确认，`q` 退出；也可直接按数字快速选择：
+
 ```bash
-$ claude-switch
+$ lcs
 
-选择模型厂商:
+选择模型厂商  ↑/↓ 移动 · Enter 确认 · q 退出
+  ❯ 方舟 (Ark) → deepseek-v4-pro  ● ★
+    DeepSeek → deepseek-chat  ●
+    智谱 GLM → glm-4-plus  ○ (未配置Key)
+    Kimi (Moonshot) → kimi-k2.7-code  ○ (未配置Key)
+    阿里百炼 → qwen-plus  ○ (未配置Key)
+  也可直接按数字 1-5 快速切换
 
-   ★ [1] 方舟 (Ark) → deepseek-v4-pro  ●
-     [2] DeepSeek → deepseek-chat  ●
-     [3] 智谱 GLM → glm-4-plus  ○ (未配置Key)
-     [4] Kimi (Moonshot) → kimi-k2.7-code  ○ (未配置Key)
-     [5] 阿里百炼 → qwen-plus  ○ (未配置Key)
-
-  [q] 退出
-
-输入编号 (1-5): 2
 ✓ 已备份当前配置 → settings-2026-08-06T01-00-00.json
 ✓ 已切换到 DeepSeek
    模型: deepseek-chat
@@ -156,14 +155,14 @@ $ claude-switch
 ### 快捷切换
 
 ```bash
-$ claude-switch ark
+$ lcs ark
 ✓ 已切换到 方舟 (Ark)
 ```
 
 ### 查看当前状态
 
 ```bash
-$ claude-switch current
+$ lcs current
 
 当前厂商: 方舟 (Ark) [ark]
 ──────────────────────────────────────
@@ -176,7 +175,7 @@ $ claude-switch current
 ### 添加新厂商
 
 ```bash
-$ claude-switch add
+$ lcs add
 
 添加新的模型厂商
 

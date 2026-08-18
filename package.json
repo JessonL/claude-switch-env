@@ -1,10 +1,10 @@
 {
   "name": "@lee_0527/claude-switch-env",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "快速切换 Claude Code 的模型厂商配置",
-  "main": "bin/claude-switch.js",
+  "main": "bin/lcs.js",
   "bin": {
-    "claude-switch": "./bin/claude-switch.js"
+    "lcs": "./bin/lcs.js"
   },
   "files": [
     "bin/"
